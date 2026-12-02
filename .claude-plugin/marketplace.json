@@ -1,0 +1,6 @@
+{
+  "name": "carloslastres",
+  "description": "A Claude skill that takes a designed screen through the last mile before it ships",
+  "owner": { "name": "Carlos Lastres" },
+  "plugins": [{ "name": "last-mile", "source": "./", "description": "Takes a screen that already looks designed and makes it behave like a shipped product" }]
+}

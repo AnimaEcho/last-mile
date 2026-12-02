@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Scroll shift</title>
+<style>html { overflow-anchor: none; } body { margin: 0; font: 15px/1.4 system-ui, sans-serif; } section { height: 1600px; padding: 24px; } button { width: 44px; height: 44px; }</style>
+<section id="top">Top</section>
+<section><button aria-label="Far down"></button></section>
+<script>
+  addEventListener('scroll', function () {
+    if (document.getElementById('late')) return;
+    var late = document.createElement('div');
+    late.id = 'late';
+    late.style.height = '400px';
+    document.body.insertBefore(late, document.body.firstChild);
+  });
+</script>
+</html>

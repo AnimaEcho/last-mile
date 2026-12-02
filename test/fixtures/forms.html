@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Forms</title>
+<style>body { margin: 40px; font: 15px/1.4 system-ui, sans-serif; } form, p { margin: 0 0 32px; } input, button { height: 44px; min-width: 44px; }</style>
+<form id="single"><input type="text" aria-label="Code"></form>
+<form id="outside"><input type="text" aria-label="First"><input type="text" aria-label="Second"></form>
+<p><button type="submit" form="outside">Save</button></p>
+<form id="disabled"><input type="text" aria-label="First"><input type="text" aria-label="Second"><button type="submit" disabled>Save</button></form>
+<form id="borrowed"><input type="text" aria-label="First"><input type="text" aria-label="Second"><button type="submit" form="outside">Save the other one</button></form>
+<form id="proper"><input type="text" aria-label="First"><input type="text" aria-label="Second"><button>Save</button></form>
+<p><input type="search" id="filter" aria-label="Filter the list"></p>
+<p><input type="text" role="searchbox" id="live" aria-label="Search as you type"></p>
+<form id="hidden-field"><input type="text" aria-label="Shown"><input type="text" style="display: none" aria-label="Kept out of sight"></form>
+<form id="fieldset"><input type="text" aria-label="First"><input type="text" aria-label="Second"><fieldset disabled><button type="submit">Save</button></fieldset></form>
+<form id="locked"><input type="text" disabled aria-label="Locked"></form>
+<div inert><form id="inert"><input type="text" aria-label="First"><input type="text" aria-label="Second"></form></div>
+<p><input type="text" id="stray-locked" disabled aria-label="Locked and alone"></p>
+<form id="named"><input type="text" name="elements" aria-label="Named elements"><input type="text" aria-label="Second"></form>
+<form id="hostile"><input type="text" name="getBoundingClientRect" aria-label="One"><input type="text" name="children" aria-label="Two"><input type="text" name="tagName" aria-label="Three"></form>
+<p><a href="#imaged" style="display: inline-block; min-width: 44px; line-height: 44px">Jump</a></p>
+<form id="imaged"><img alt="" src="../../examples/assets/workspace.svg" width="64" height="20"><input type="text" name="tagName" aria-label="One"><input type="text" name="scrollIntoView" aria-label="Two"><input type="text" name="contains" aria-label="Three"><button>Go</button></form>
+<p><img name="images" alt="" src="../../examples/assets/workspace.svg" width="64" height="20"><img name="forms" alt="" src="../../examples/assets/workspace.svg" width="64" height="20"></p>
+<ul><li><form id="sentence-form">Before you send this form, read the <a href="/terms">terms</a> that apply to it. <input type="text" name="cloneNode" aria-label="One"><button>Send</button></form></li></ul>
+</html>

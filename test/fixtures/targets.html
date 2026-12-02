@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Targets</title>
+<style>
+  body { margin: 60px; font: 15px/1.4 system-ui, sans-serif; }
+  section { margin-bottom: 80px; }
+  button { width: 20px; height: 20px; padding: 0; border: 1px solid #999; background: #fff; }
+  .grown { position: relative; width: 24px; height: 24px; }
+  .grown::before { content: ""; position: absolute; width: 44px; height: 44px; left: 50%; top: 50%; translate: -50% -50%; }
+  .clip { display: inline-block; overflow: hidden; }
+  nav a { font-size: 12px; line-height: 14px; }
+  .strip { display: inline-block; overflow: hidden; width: 16px; height: 44px; }
+  .strip button { width: 44px; height: 44px; margin-left: -14px; }
+  .list { height: 120px; overflow: auto; border: 1px solid #ccc; }
+  .list div { height: 100px; }
+  .n23 { width: 23px; height: 23px; }
+  .n43 { width: 43px; height: 43px; }
+  .wide { position: relative; display: inline-block; }
+  .wide button { width: 160px; height: 44px; }
+  .wide i { position: absolute; left: 30px; top: 0; width: 80px; height: 44px; background: #333; }
+  .radios input { margin: 0; }
+  .slit { position: relative; display: inline-block; }
+  .slit button { display: block; width: 24px; height: 24px; }
+  .slit i { position: absolute; left: 5px; top: 0; width: 2px; height: 24px; background: #333; }
+  .big { display: inline-flex; align-items: center; gap: 8px; width: 100px; height: 44px; }
+  .big input { appearance: none; width: 12px; height: 12px; margin: 0; border: 1px solid #333; }
+  .tiny input { width: 8px; height: 8px; margin: 0; }
+  .custom span { font-size: 10px; line-height: 12px; }
+  .ext { position: relative; height: 16px; }
+  .ext button { position: absolute; top: 0; width: 16px; height: 16px; }
+  #ext { left: 0; }
+  #ext::before { content: ""; position: absolute; left: 0; top: 0; width: 60px; height: 16px; }
+  #ext-n { left: 62px; }
+  .frac button { width: 23.75px; height: 23.75px; }
+  .terms { display: inline-flex; align-items: center; gap: 8px; }
+  .terms input { appearance: none; width: 12px; height: 12px; margin: 0; border: 1px solid #333; }
+  .terms a { display: inline-block; width: 44px; height: 44px; }
+  .gap { display: flex; align-items: center; height: 44px; }
+  .gap input { width: 44px; height: 44px; margin: 0; }
+  .gap button { width: 16px; height: 16px; margin: 0 60px; }
+  .gap label { display: inline-block; width: 60px; line-height: 44px; }
+  .tabs span { font-size: 10px; line-height: 12px; }
+  .cut-n { position: relative; height: 44px; }
+  .cut-n .window { position: absolute; left: 0; top: 0; width: 28px; height: 44px; overflow: hidden; }
+  .cut-n .window button { width: 44px; height: 44px; }
+  #cut-t { position: absolute; left: 44px; top: 14px; width: 16px; height: 16px; }
+  .faces input { display: none; }
+  .edge { position: relative; height: 44px; }
+  #edge-s { position: absolute; left: 0; top: 14px; width: 16px; height: 16px; }
+  #edge-b { position: absolute; left: 19px; top: 0; width: 44px; height: 44px; }
+  .clipped-pair { position: relative; height: 24px; }
+  .clipped-pair .six { position: absolute; left: 0; top: 0; width: 6px; height: 20px; overflow: hidden; }
+  .clipped-pair .six button { width: 20px; height: 20px; }
+  #clip-b { position: absolute; left: 20px; top: 2px; width: 16px; height: 16px; }
+  summary a { display: inline-block; width: 16px; height: 16px; background: #999; }
+  .dc a { display: contents; }
+  .dc i { display: inline-block; width: 16px; height: 16px; background: #999; }
+  #spanned { position: relative; width: 16px; height: 16px; }
+  #spanned span { position: absolute; left: -14px; top: -14px; width: 44px; height: 44px; }
+  .faces label { display: inline-block; width: 16px; height: 16px; background: #ccc; }
+</style>
+<section><button id="spaced" aria-label="Alone"></button></section>
+<section><nav><a id="first" href="/one">1</a> <a id="second" href="/two">2</a></nav></section>
+<section><p>Read the <a id="sentence" href="/terms">terms</a> before you continue with the order.</p></section>
+<section><button class="grown" id="working" aria-label="Grown"></button></section>
+<section><span class="clip"><button class="grown" id="clipped" aria-label="Clipped"></button></span></section>
+<section><span class="strip"><button id="strip" aria-label="Strip"></button></span></section>
+<section><div class="list"><div><button id="row-1" aria-label="Row 1"></button></div><div><button id="row-2" aria-label="Row 2"></button></div><div><button id="row-3" aria-label="Row 3"></button></div></div></section>
+<section><nav aria-label="Pages">Pages of results <a id="nav-a" href="/a">3</a> <a id="nav-b" href="/b">4</a></nav></section>
+<section><button class="n23" id="near-a" aria-label="Near A"></button><button class="n23" id="near-b" aria-label="Near B"></button></section>
+<section><button class="n43" id="almost" aria-label="Almost"></button></section>
+<section><span class="wide"><button id="covered" aria-label="Partly covered"></button><i></i></span></section>
+<section class="radios"><input type="radio" name="r" id="radio-a" aria-label="A"><input type="radio" name="r" id="radio-b" aria-label="B"></section>
+<section><span class="slit"><button id="slit" aria-label="Slit"></button><i></i></span></section>
+<section><label class="big"><input type="checkbox" id="labeled"> Keep</label></section>
+<section class="tiny"><input type="radio" name="t" id="tiny-a" aria-label="A"><input type="radio" name="t" id="tiny-b" aria-label="B"></section>
+<section class="custom"><span role="link" tabindex="0" id="custom-a">a</span><span role="link" tabindex="0" id="custom-b">b</span></section>
+<section class="ext"><button id="ext" aria-label="Extended"></button><button id="ext-n" aria-label="Next to it"></button></section>
+<section class="frac"><button id="frac-a" aria-label="A"></button><button id="frac-b" aria-label="B"></button></section>
+<section><label class="terms"><input type="checkbox" id="agree"> <a id="terms-link" href="/terms" aria-label="Terms"></a></label></section>
+<section class="gap"><input type="checkbox" id="gapped" style="appearance: none; border: 1px solid #333"><button id="between" aria-label="Between"></button><label for="gapped">Far label</label></section>
+<section class="tabs"><span tabindex="0" id="tab-a">a</span><span tabindex="0" id="tab-b">b</span></section>
+<section class="cut-n"><span class="window"><button id="cut-wide" aria-label="Wide but clipped"></button></span><button id="cut-t" aria-label="Small"></button></section>
+<section class="faces"><input type="checkbox" id="face-a"><label for="face-a" aria-label="A"></label><input type="checkbox" id="face-b"><label for="face-b" aria-label="B"></label></section>
+<section class="edge"><button id="edge-s" aria-label="Small"></button><button id="edge-b" aria-label="Big"></button></section>
+<section><button id="spanned" aria-label="Extended by a child"><span></span></button></section>
+<section class="clipped-pair"><span class="six"><button id="clip-a" aria-label="Clipped"></button></span><button id="clip-b" aria-label="Next"></button></section>
+<section><details><summary>More about this plan <a id="sum-link" href="/more" aria-label="Open"></a></summary><p>Text</p></details></section>
+<section class="dc"><a id="dc-a" href="/a" aria-label="A"><i></i></a><a id="dc-b" href="/b" aria-label="B"><i></i></a></section>
+</html>

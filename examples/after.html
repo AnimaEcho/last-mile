@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upgrade your plan</title>
+<style>
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 80px; }
+  body { margin: 0; font: 15px/1.4 ui-sans-serif, system-ui, sans-serif; color: #1c1d21; background: #f4f4f1; }
+  header { position: sticky; top: 0; height: 64px; display: flex; align-items: center; gap: 24px; padding: 0 32px; background: #f4f4f1; border-bottom: 1px solid #1c1d2114; }
+  header strong { margin-right: auto; }
+  header a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: #5b5d66; text-decoration: none; transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .tools { display: flex; gap: 24px; }
+  .close, .help { position: relative; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: #5b5d66; font-size: 16px; line-height: 1; }
+  .close:disabled { opacity: 0.4; }
+  [hidden] { display: none !important; }
+  .close::before, .help::before { content: ""; position: absolute; width: 44px; height: 44px; left: 50%; top: 50%; translate: -50% -50%; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 24px 96px; }
+  h1 { font-size: 32px; line-height: 0.98; font-weight: 500; margin: 0 0 24px; }
+  h2 { font-size: 18px; font-weight: 500; margin: 48px 0 16px; }
+  .banner { min-height: 320px; padding: 16px; margin-bottom: 24px; border-radius: 12px; background: #e6e5df; }
+  .card { border: 1px solid #1c1d2114; border-radius: 16px; padding: 8px; background: #fff; }
+  .plan { border-radius: 7px; padding: 16px; background: #f4f4f1; transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .plan img { display: block; width: 100%; height: auto; margin-bottom: 12px; border-radius: 8px; }
+  .price { font-size: 28px; font-variant-numeric: tabular-nums; }
+  .live { display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #1f8a4c; }
+  .field { display: block; margin-bottom: 12px; }
+  .field span { display: block; margin-bottom: 4px; color: #5b5d66; font-size: 13px; }
+  input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid #73757d; border-radius: 8px; font: inherit; }
+  .details { min-height: 44px; }
+  .tools { position: relative; }
+  .answer { position: absolute; top: 36px; right: 0; width: 240px; margin: 0; padding: 12px; border: 1px solid #73757d; border-radius: 8px; background: #fff; }
+  /* The button keeps its size, so its hit area never shrinks under the pointer. Its face moves. */
+  .pay { height: 44px; padding: 0; border: 0; background: none; font: inherit; }
+  .pay .face { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 8px; background: #1c1d21; color: #fff; }
+  .error { margin: -4px 0 12px; color: #b42318; font-size: 13px; }
+  .status { min-height: 21px; margin: 12px 0 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .pay .face { transition: scale 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .pay[data-pressed] .face { scale: 0.97; }
+  }
+  @media (max-width: 420px) {
+    header { padding: 0 12px; gap: 8px; }
+    .tools { margin-left: 4px; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    header a:hover { color: #1c1d21; }
+    .plan:hover { background: #ecebe6; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .plan, header a { transition: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <strong>Ledgerly</strong>
+  <a href="#plan">Plan</a>
+  <a href="#payment">Payment</a>
+  <div class="tools">
+    <button class="help" type="button" aria-label="Help" aria-expanded="false" aria-controls="help-answer">?</button>
+    <p class="answer" id="help-answer" hidden>Billed once a year. Cancel any time from Settings.</p>
+    <button class="close" type="button" aria-label="Close">×</button>
+  </div>
+</header>
+<main>
+  <div class="banner" id="offer"></div>
+  <h1>Upgrade your plan</h1>
+  <div id="checkout-view">
+    <h2 id="plan">Plan</h2>
+    <div class="card">
+      <div class="plan">
+        <img alt="Team workspace" width="640" height="200" src="assets/workspace.svg">
+        <span class="live"></span> Team, billed yearly
+        <div class="price">$144</div>
+      </div>
+    </div>
+    <h2 id="payment">Payment</h2>
+    <form id="checkout" method="post" action="#" novalidate>
+      <label class="field"><span>Promo code</span><input type="text" id="promo"></label>
+      <p class="error" id="promo-error" role="alert" hidden>This demo accepts no promo codes. Clear the field to pay the full price</p>
+      <label class="field"><span>Billing name (required)</span><input type="text" id="billing-name" autocomplete="billing name" required></label>
+      <p class="error" id="name-error" role="alert" hidden>Enter the billing name</p>
+      <label class="field"><span>Billing email</span><input type="email" id="billing-email" autocomplete="billing email"></label>
+      <p class="error" id="email-error" role="alert" hidden>Enter an email address like name@example.com, or leave it empty</p>
+      <div class="details">Billing details</div>
+      <button class="pay" type="submit"><span class="face">Pay $144</span></button>
+      <p class="status" id="status" role="status"></p>
+    </form>
+  </div>
+  <div id="closed-view" hidden>
+    <p>Checkout closed. Your plan has not changed</p>
+    <button class="pay" id="reopen" type="button"><span class="face">Back to checkout</span></button>
+  </div>
+</main>
+<script>
+  setTimeout(function () {
+    document.getElementById('offer').textContent = 'Two months free when you pay yearly';
+  }, 300);
+
+  // A demo with no real payment: the result is simulated and always arrives.
+  var form = document.getElementById('checkout');
+  var button = form.querySelector('.pay');
+  var face = button.querySelector('.face');
+  var result = document.getElementById('status');
+  var close = document.querySelector('.close');
+  var pending = false;
+  var paid = false;
+  window.payments = 0;
+
+  // An error is tied to its field only while it applies, so it is never read out early.
+  function field(inputId, errorId) {
+    var input = document.getElementById(inputId);
+    var error = document.getElementById(errorId);
+    return {
+      input: input,
+      show: function () {
+        error.hidden = false;
+        input.setAttribute('aria-invalid', 'true');
+        input.setAttribute('aria-describedby', errorId);
+      },
+      clear: function () {
+        error.hidden = true;
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+      },
+      shown: function () { return !error.hidden; }
+    };
+  }
+  var nameField = field('billing-name', 'name-error');
+  var emailField = field('billing-email', 'email-error');
+  var promoField = field('promo', 'promo-error');
+  var promoGiven = function () { return Boolean(promoField.input.value.trim()); };
+  var nameMissing = function () { return !nameField.input.value.trim(); };
+  var emailWrong = function () { return emailField.input.validity.typeMismatch; };
+
+  // While typing, a field is checked again only after it has shown an error.
+  nameField.input.addEventListener('input', function () {
+    if (nameField.shown() && !nameMissing()) nameField.clear();
+  });
+  promoField.input.addEventListener('input', function () {
+    if (promoField.shown() && !promoGiven()) promoField.clear();
+  });
+  emailField.input.addEventListener('input', function () {
+    if (emailField.shown() && !emailWrong()) emailField.clear();
+  });
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (pending || paid) return;
+    var first = null;
+    if (promoGiven()) { promoField.show(); first = promoField.input; } else promoField.clear();
+    if (nameMissing()) { nameField.show(); first = first || nameField.input; } else nameField.clear();
+    if (emailWrong()) { emailField.show(); first = first || emailField.input; } else emailField.clear();
+    if (first) {
+      first.focus();
+      return;
+    }
+    pending = true;
+    // What was sent is final: the fields lock, and the checkout cannot be closed mid payment.
+    form.querySelectorAll('input').forEach(function (input) { input.readOnly = true; });
+    close.disabled = true;
+    button.setAttribute('aria-disabled', 'true');
+    face.textContent = 'Paying';
+    setTimeout(function () {
+      pending = false;
+      paid = true;
+      window.payments += 1;
+      close.disabled = false;
+      face.textContent = 'Paid';
+      result.textContent = 'Demo payment complete. No charge was made';
+    }, 600);
+  });
+
+  var help = document.querySelector('.help');
+  var helpText = document.getElementById('help-answer');
+  help.addEventListener('click', function () {
+    var open = help.getAttribute('aria-expanded') === 'true';
+    help.setAttribute('aria-expanded', String(!open));
+    helpText.hidden = open;
+  });
+
+  // Close leaves the checkout and says so. Nothing typed is thrown away.
+  var checkoutView = document.getElementById('checkout-view');
+  var closedView = document.getElementById('closed-view');
+  var reopen = document.getElementById('reopen');
+  // The header links, Help and Close all belong to the checkout, so they leave with it.
+  var checkoutOnly = document.querySelectorAll('header a, header .tools, #offer');
+  function showCheckout(open) {
+    checkoutView.hidden = !open;
+    closedView.hidden = open;
+    checkoutOnly.forEach(function (el) { el.hidden = !open; });
+  }
+  close.addEventListener('click', function () {
+    showCheckout(false);
+    reopen.focus();
+  });
+  reopen.addEventListener('click', function () {
+    showCheckout(true);
+    close.focus();
+  });
+
+  // The press only animates for the primary pointer button, never for the keyboard.
+  document.querySelectorAll('.pay').forEach(function (control) {
+    var pressing = null; // the pointer that started the press
+    function release(event) {
+      if (event.pointerId !== pressing) return;
+      pressing = null;
+      control.removeAttribute('data-pressed');
+    }
+    control.addEventListener('pointerdown', function (event) {
+      if (pressing !== null || !event.isPrimary || event.button !== 0) return;
+      pressing = event.pointerId;
+      control.setAttribute('data-pressed', '');
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (type) {
+      control.addEventListener(type, release);
+    });
+    // With a mouse, the primary button can be let go while another is still held.
+    control.addEventListener('pointermove', function (event) {
+      if ((event.buttons & 1) === 0) release(event);
+    });
+  });
+</script>
+</body>
+</html>

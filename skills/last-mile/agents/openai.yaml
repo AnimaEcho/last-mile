@@ -1,0 +1,4 @@
+interface:
+  display_name: "Last mile"
+  short_description: "Make a designed screen behave like a shipped product"
+  default_prompt: "Use $last-mile on this screen before it ships."

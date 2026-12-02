@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use or adapt last-mile, please credit it like this."
+title: "last-mile"
+type: software
+authors:
+  - given-names: Carlos
+    family-names: Lastres
+    website: "https://lastres.ai"
+repository-code: "https://github.com/AnimaEcho/last-mile"
+url: "https://github.com/AnimaEcho/last-mile"
+license: CC-BY-4.0
+abstract: "A Claude skill that takes a screen that already looks designed and makes it behave like a shipped product, with a script that measures the rendered page."
+keywords:
+  - design
+  - ui
+  - ux
+  - claude
+  - skill

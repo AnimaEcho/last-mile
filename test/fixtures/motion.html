@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Motion</title>
+<style>
+  @keyframes slide { to { transform: translateX(40px); } }
+  @keyframes turn { to { rotate: 1turn; } }
+  #slider { width: 40px; height: 40px; background: #999; animation: slide 1s infinite alternate; }
+  #spinner { width: 24px; height: 24px; border: 2px solid #999; border-top-color: transparent; border-radius: 50%; animation: turn 1s linear infinite; }
+  #scripted { width: 40px; height: 40px; background: #666; }
+  #late { transition: opacity 10ms, all 200ms; }
+  #late.on { opacity: 0.5; }
+  #pseudo::before { content: ""; display: block; width: 40px; height: 8px; background: #333; animation: slide 1s infinite alternate; }
+  #quick { width: 40px; height: 8px; background: #333; animation: slide 15ms infinite alternate; }
+</style>
+<div aria-busy="true"><div id="slider"></div></div>
+<div id="spinner" role="progressbar" aria-label="Loading"></div>
+<div id="scripted"></div>
+<div id="pseudo"></div>
+<div id="quick"></div>
+<div id="entrance">Entrance</div>
+<div id="built">Built</div>
+<div id="late">Late</div>
+<script>
+  new Animation(new KeyframeEffect(document.getElementById('built'), [{ opacity: 0 }, { opacity: 1 }], 200), document.timeline).play();
+  requestAnimationFrame(function () { requestAnimationFrame(function () { document.getElementById('late').classList.add('on'); }); });
+  document.getElementById('entrance').animate([{ opacity: 0 }, { opacity: 1 }], 200);
+  document.getElementById('scripted').animate([{ opacity: 1 }, { opacity: 0.2 }], { duration: 800, iterations: Infinity });
+</script>
+</html>

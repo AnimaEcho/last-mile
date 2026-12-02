@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Corners</title>
+<style>
+  body { margin: 40px; font: 15px/1.4 system-ui, sans-serif; }
+  .card { width: 240px; margin-bottom: 24px; padding: 4px; border: 1px solid #999; border-radius: 12px; }
+  .inner { height: 80px; background: #ddd; }
+  #sharp { border-radius: 0; }
+  #right { border-radius: 7px; }
+  #no-border { border-radius: 8px; }
+  .roomy { padding: 12px; border-width: 0; border-radius: 20px; background: #eee; }
+  #optical { border-radius: 12px; }
+  .bare { padding: 0; border-width: 0; background: #eee; }
+  .cut { overflow: hidden; }
+  #over { border-radius: 24px; }
+  .axis { overflow-x: clip; overflow-y: visible; }
+  .half { transform: scale(0.5); transform-origin: 0 0; }
+  .turn { rotate: 180deg; }
+  .mathy { border-radius: calc(10% - 2px); }
+  .ghost { padding: 4px; border-radius: 12px; }
+  .ghost.axis { padding: 0; }
+  .zoomed { zoom: 2; }
+  #mixed { border-radius: 12px 20px 8px 8px; }
+  #halfpill { height: 60px; border-radius: 30px 0 0 30px; }
+  .ghost.cut { overflow: hidden; }
+</style>
+<div class="card"><div class="inner" id="sharp"></div></div>
+<div class="card"><div class="inner" id="right"></div></div>
+<div class="card"><div class="inner" id="no-border"></div></div>
+<div class="card roomy"><div class="inner" id="optical"></div></div>
+<div class="card bare"><div class="inner" id="poke"></div></div>
+<div class="card bare cut"><div class="inner" id="cut"></div></div>
+<div class="card bare cut"><div class="inner" id="over"></div></div>
+<div class="card bare axis"><div class="inner" id="axis"></div></div>
+<div class="half"><div class="card"><div class="inner" id="scaled" style="border-radius: 7px"></div></div></div>
+<div class="turn"><div class="card" style="padding: 4px 4px 4px 9px"><div class="inner" id="turned" style="border-radius: 7px"></div></div></div>
+<div class="card mathy"><div class="inner" id="calc"></div></div>
+<div class="ghost"><div class="inner" id="ghost"></div></div>
+<div class="card roomy"><div class="inner" id="mixed"></div></div>
+<div class="zoomed"><div class="card"><div class="inner" id="zoomed" style="border-radius: 7px"></div></div></div>
+<div class="ghost axis"><div class="inner" id="ghost-axis"></div></div>
+<div class="card"><div class="inner" id="halfpill"></div></div>
+<div class="ghost cut"><div class="inner" id="ghost-clip"></div></div>
+<div class="card" style="opacity: 0"><div class="inner" id="unseen"></div></div>
+</html>

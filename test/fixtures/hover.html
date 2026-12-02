@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Hover</title>
+<link rel="stylesheet" media="(hover: hover) and (pointer: fine)" href="hover-linked.css">
+<style>
+  @import url("hover-import.css");
+  @media (hover: hover) and (pointer: fine) { .a:hover { color: red; } }
+  @media (hover: hover) { .b:hover { color: red; } }
+  @supports (display: nope) { .c:hover { color: red; } }
+  @media (hover: hover) { @media (pointer: fine) { .e:hover { color: red; } } }
+  @media (hover: none) { .g:hover { color: red; } }
+</style>
+<p class="a">A</p><p class="b">B</p><p class="c">C</p><p class="d">D</p>
+</html>

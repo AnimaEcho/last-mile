@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upgrade your plan</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 ui-sans-serif, system-ui, sans-serif; color: #1c1d21; background: #f4f4f1; }
+  header { position: sticky; top: 0; height: 64px; display: flex; align-items: center; gap: 24px; padding: 0 32px; background: #f4f4f1; border-bottom: 1px solid #1c1d2114; }
+  header strong { margin-right: auto; }
+  header a { color: #5b5d66; text-decoration: none; }
+  header a:hover { color: #1c1d21; }
+  .tools { display: flex; gap: 2px; }
+  .close, .help { width: 20px; height: 20px; padding: 0; border: 0; background: none; color: #5b5d66; font-size: 16px; line-height: 1; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 24px 96px; }
+  h1 { font-size: 32px; line-height: 0.98; font-weight: 500; margin: 0 0 24px; }
+  h2 { font-size: 18px; font-weight: 500; margin: 48px 0 16px; }
+  .banner { height: 320px; padding: 16px; margin-bottom: 24px; border-radius: 12px; background: #e6e5df; }
+  .card { border: 1px solid #1c1d2114; border-radius: 16px; padding: 8px; background: #fff; }
+  .plan { border-radius: 16px; padding: 16px; background: #f4f4f1; transition: all 300ms; }
+  .plan:hover { background: #ecebe6; }
+  .plan img { display: block; margin-bottom: 12px; border-radius: 8px; }
+  .price { font-size: 28px; }
+  .live { display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: #1f8a4c; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  .field { display: block; margin-bottom: 12px; }
+  .field span { display: block; margin-bottom: 4px; color: #5b5d66; font-size: 13px; }
+  input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #73757d; border-radius: 8px; font: inherit; }
+  .details { overflow: hidden; height: 44px; transition: height 300ms; }
+  .pay { height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #1c1d21; color: #fff; font: inherit; transition: all 300ms; }
+  .pay:hover { transform: scale(1.04); }
+</style>
+</head>
+<body>
+<header>
+  <strong>Ledgerly</strong>
+  <a href="#plan">Plan</a>
+  <a href="#payment">Payment</a>
+  <div class="tools">
+    <button class="help" aria-label="Help">?</button>
+    <button class="close" aria-label="Close">×</button>
+  </div>
+</header>
+<main>
+  <h1>Upgrade your plan</h1>
+  <h2 id="plan">Plan</h2>
+  <div class="card">
+    <div class="plan">
+      <img alt="Team workspace" src="assets/workspace.svg">
+      <span class="live"></span> Team, billed yearly
+      <div class="price">$144</div>
+    </div>
+  </div>
+  <h2 id="payment">Payment</h2>
+  <label class="field"><span>Promo code</span><input type="text"></label>
+  <form>
+    <label class="field"><span>Billing name</span><input type="text"></label>
+    <label class="field"><span>Billing email</span><input type="text"></label>
+    <div class="details">Billing details</div>
+    <button class="pay" type="button">Pay $144</button>
+  </form>
+</main>
+<script>
+  window.addEventListener('load', function () {
+    requestAnimationFrame(function () {
+      setTimeout(function () {
+        var banner = document.createElement('div');
+        banner.className = 'banner';
+        banner.textContent = 'Two months free when you pay yearly';
+        var main = document.querySelector('main');
+        main.insertBefore(banner, main.firstChild);
+      }, 300);
+    });
+  });
+</script>
+</body>
+</html>
