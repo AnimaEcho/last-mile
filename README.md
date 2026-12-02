@@ -2,9 +2,9 @@
 
 By Carlos Lastres ([lastres.ai](https://lastres.ai)).
 
-![Seven things the audit failed or flagged on the example checkout, each drawn on the screen in red](skills/last-mile/references/refs/audit.png)
+![Four findings on the example checkout, up close: layout shift, hit targets, nested corners and Enter to pay. The top row is the broken screen, the bottom row is the same spot on the fixed one, and each crop has its measured result under it](skills/last-mile/references/refs/audit.png)
 
-Some bugs never show in a screenshot. The pay button takes two clicks and charges twice. An offer banner arrives late and shoves the form down. Two icon buttons sit so close that a thumb hits the wrong one. The panel inside a card has a rounder corner than the card.
+Some bugs never show in a screenshot. Enter in the last field of a checkout does nothing. An offer banner arrives late and shoves the form down. Two icon buttons sit so close that a thumb can hit the wrong one. The panel inside a card copies the card's radius, so the two corners never run parallel.
 
 last-mile is an agent skill for that part of the work. Point it at a screen whose look is already decided. It renders the page, measures it, walks six passes by hand, fixes what it found one pass at a time, and hands back every change as a value or a behavior, before and after. It reads web pages built with anything that ends up as HTML and CSS, and it has notes for SwiftUI.
 
@@ -142,7 +142,7 @@ npx playwright install chromium
 npm test
 ```
 
-`node tools/readme-image.mjs` redraws the image above from the audit's own output.
+`node tools/readme-image.mjs` redraws the image above. It checks that the audit still reports the four findings, then measures the geometry on both example pages and records what happens after two Enter presses.
 
 ## License
 
