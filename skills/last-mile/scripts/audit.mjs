@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Measures a rendered page for the things that break in use.
-// node audit.mjs <url or html file> [--mobile] [--dark] [--json] [--strict]
+// node audit.mjs [options] [--] <url or html file>
 //
 // Two kinds of result. A FAIL is a fact the browser reports or the HTML rules decide. A flag is a
 // measurement that points at a likely problem and needs a look: geometry and paint are inferred,
@@ -14,12 +14,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const USAGE = `Usage: node audit.mjs <url or html file> [--mobile] [--dark] [--json] [--strict]
+const USAGE = `Usage: node audit.mjs [options] [--] <url or html file>
 
-  --mobile   390px wide viewport, and the 44px touch target goal
-  --dark     render with the dark color scheme
-  --json     print every finding as JSON
-  --strict   exit with 1 when anything is flagged, not only when something failed
+  --mobile        390px wide viewport, and the 44px touch target goal
+  --dark          render with the dark color scheme
+  --json          print every finding as JSON
+  --strict        exit with 1 when anything is flagged, not only when something failed
+  --timeout <ms>  navigation timeout in milliseconds (default: 30000)
 
 A FAIL is a fact. A flag is a measurement that needs a look, and no flag is not a pass.
 Exit code: 0 nothing failed, 1 something failed, 2 the audit could not run.`;
@@ -116,17 +117,38 @@ function headTags(html) {
   return [...Element.prototype.querySelectorAll.call(head, 'meta[property]')].map((meta) => [meta.getAttribute('property'), meta.getAttribute('content')]);
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const flags = new Set();
   const rest = [];
-  for (const arg of argv) {
+  let timeout = 30000;
+  let error = null;
+  let positionalOnly = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (positionalOnly) {
+      rest.push(arg);
+      continue;
+    }
+    if (arg === '--') {
+      positionalOnly = true;
+      continue;
+    }
+    if (arg === '--timeout' || arg.startsWith('--timeout=')) {
+      const raw = arg === '--timeout' ? argv[++i] : arg.slice('--timeout='.length);
+      if (raw === undefined || !/^\d+$/.test(raw) || Number(raw) <= 0) {
+        error = `Invalid --timeout value: ${raw === undefined ? '(missing)' : raw}. Pass a positive number of milliseconds`;
+      } else {
+        timeout = Number(raw);
+      }
+      continue;
+    }
     if (arg.startsWith('--')) flags.add(arg.slice(2));
     else if (arg.startsWith('-') && arg.length > 1) flags.add(arg); // no short options exist, so this is reported as unknown
     else rest.push(arg);
   }
   const known = new Set(['mobile', 'dark', 'json', 'strict', 'help']);
   const unknown = [...flags].filter((flag) => !known.has(flag));
-  return { flags, rest, unknown };
+  return { flags, rest, unknown, timeout, error };
 }
 
 function loadPlaywright() {
@@ -280,7 +302,7 @@ function collect({ mobile }) {
   const instant = (el, block) => Element.prototype.scrollIntoView.call(el, { behavior: 'instant', block, inline: 'nearest' });
 
   // Every style rule that applies right now, with whether the media queries around it,
-  // taken together, require a primary pointer that hovers and is fine.
+  // taken together, require a primary pointer that can hover.
   const rules = [];
   let unread = 0;
   function demands(text) {
@@ -306,7 +328,8 @@ function collect({ mobile }) {
   function walk(list, state) {
     for (const rule of list) {
       if (rule.type === CSSRule.STYLE_RULE) {
-        rules.push({ rule, guarded: state.hover && state.fine });
+        // @media (hover: hover) alone (as emitted by Tailwind v4) is sufficient touch-safe hover gating.
+        rules.push({ rule, guarded: state.hover });
         if (rule.cssRules && rule.cssRules.length) walk(rule.cssRules, state);
       } else if (rule.type === CSSRule.MEDIA_RULE) {
         const text = rule.conditionText || rule.media.mediaText;
@@ -365,14 +388,74 @@ function collect({ mobile }) {
     }
     return false;
   }
+  // Corner radii are shared by hit-area (rounded/circular targets) and nested-radius.
+  const CORNERS = [
+    ['top left', 'borderTopLeftRadius', 'Left', 'Top'],
+    ['top right', 'borderTopRightRadius', 'Right', 'Top'],
+    ['bottom right', 'borderBottomRightRadius', 'Right', 'Bottom'],
+    ['bottom left', 'borderBottomLeftRadius', 'Left', 'Bottom'],
+  ];
+  function radii(style, box) {
+    const out = CORNERS.map(([, prop]) => {
+      const parts = style[prop].split(' ');
+      const read = (part, side) => (/^-?[\d.]+%$/.test(part) ? (parseFloat(part) / 100) * side : /^-?[\d.]+px$/.test(part) ? parseFloat(part) : NaN);
+      return [read(parts[0], box.width), read(parts[1] || parts[0], box.height)];
+    });
+    // Radii that do not fit are scaled down together, as the browser does.
+    const sums = [
+      [out[0][0] + out[1][0], box.width],
+      [out[3][0] + out[2][0], box.width],
+      [out[0][1] + out[3][1], box.height],
+      [out[1][1] + out[2][1], box.height],
+    ];
+    const factor = Math.min(1, ...sums.map(([total, side]) => (total > 0 ? side / total : 1)));
+    const full = sums.some(([total, side]) => total >= side - 0.5);
+    const known = out.every(([h, v]) => Number.isFinite(h) && Number.isFinite(v)); // false for calc() and the like
+    return { corners: out.map(([h, v]) => [h * factor, v * factor]), full, known };
+  }
+  function roundedOf(style, box) {
+    const info = radii(style, box);
+    if (!info.known) return null;
+    return info.corners.some(([h, v]) => h > 0.5 && v > 0.5) ? info.corners : null;
+  }
+  function inRoundedBox(box, x, y, pad = 0) {
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return false;
+    if (!box.r) return true;
+    const [[tlH, tlV], [trH, trV], [brH, brV], [blH, blV]] = box.r;
+    const check = (dx, dy, rx, ry) => {
+      if (rx <= 0 || ry <= 0 || dx <= 0 || dy <= 0) return true;
+      const ex = rx - pad;
+      const ey = ry - pad;
+      if (ex <= 0 || ey <= 0) return false;
+      return (dx / ex) ** 2 + (dy / ey) ** 2 <= 1;
+    };
+    if (tlH > 0 && tlV > 0 && x < box.left + tlH && y < box.top + tlV) {
+      return check(box.left + tlH - x, box.top + tlV - y, tlH, tlV);
+    }
+    if (trH > 0 && trV > 0 && x > box.right - trH && y < box.top + trV) {
+      return check(x - (box.right - trH), box.top + trV - y, trH, trV);
+    }
+    if (brH > 0 && brV > 0 && x > box.right - brH && y > box.bottom - brV) {
+      return check(x - (box.right - brH), y - (box.bottom - brV), brH, brV);
+    }
+    if (blH > 0 && blV > 0 && x < box.left + blH && y > box.bottom - blV) {
+      return check(box.left + blH - x, y - (box.bottom - blV), blH, blV);
+    }
+    return true;
+  }
   // The boxes that can activate a control: its own, its labels, and positioned pseudo elements.
   // A browser hit test is loose by up to a pixel at an edge, so every sample has to pass both
   // the hit test and this geometry.
   function zones(el) {
     const own = rectOf(el);
+    const style = getComputedStyle(el);
     const out = [];
-    if (visible(el)) out.push(own);
-    for (const label of el.labels || []) if (visible(label)) out.push(rectOf(label));
+    if (visible(el)) out.push({ left: own.left, top: own.top, right: own.right, bottom: own.bottom, r: roundedOf(style, own) });
+    for (const label of el.labels || []) {
+      if (!visible(label)) continue;
+      const lb = rectOf(label);
+      out.push({ left: lb.left, top: lb.top, right: lb.right, bottom: lb.bottom, r: roundedOf(getComputedStyle(label), lb) });
+    }
     // A child with no action of its own extends the control.
     const boxless = !visible(el);
     for (const child of [...el.querySelectorAll('*')].slice(0, 200)) {
@@ -381,79 +464,123 @@ function collect({ mobile }) {
       if (!visible(child)) continue;
       const box = rectOf(child);
       // With no box of its own, everything it renders is the control. Otherwise only what sticks out.
-      if (boxless || box.left < own.left - 0.5 || box.top < own.top - 0.5 || box.right > own.right + 0.5 || box.bottom > own.bottom + 0.5) out.push(box);
+      if (boxless || box.left < own.left - 0.5 || box.top < own.top - 0.5 || box.right > own.right + 0.5 || box.bottom > own.bottom + 0.5) {
+        out.push({ left: box.left, top: box.top, right: box.right, bottom: box.bottom, r: roundedOf(getComputedStyle(child), box) });
+      }
     }
-    const style = getComputedStyle(el);
     if (style.position === 'static' || !visible(el)) return out;
     for (const pseudo of ['::before', '::after']) {
       const part = getComputedStyle(el, pseudo);
       if (part.content === 'none' || part.position !== 'absolute' || part.pointerEvents === 'none') continue;
-      const width = px(part.width);
-      const height = px(part.height);
-      if (!width || !height || part.left === 'auto' || part.top === 'auto') continue;
-      let left = own.left + px(style.borderLeftWidth) + px(part.left);
-      let top = own.top + px(style.borderTopWidth) + px(part.top);
-      const shift = part.translate && part.translate !== 'none' ? part.translate.split(' ') : [];
-      const amount = (text, side) => (text ? (text.endsWith('%') ? (parseFloat(text) / 100) * side : px(text)) : 0);
-      left += amount(shift[0], width);
-      top += amount(shift[1], height);
-      if (part.transform && part.transform !== 'none') {
-        const matrix = new DOMMatrixReadOnly(part.transform);
-        left += matrix.e;
-        top += matrix.f;
+      let width = px(part.width);
+      let height = px(part.height);
+      if (part.boxSizing !== 'border-box') {
+        width += px(part.paddingLeft) + px(part.paddingRight) + px(part.borderLeftWidth) + px(part.borderRightWidth);
+        height += px(part.paddingTop) + px(part.paddingBottom) + px(part.borderTopWidth) + px(part.borderBottomWidth);
       }
-      out.push({ left, top, right: left + width, bottom: top + height });
+      if (!width || !height || part.left === 'auto' || part.top === 'auto') continue;
+      const baseLeft = own.left + px(style.borderLeftWidth) + px(part.left) + px(part.marginLeft);
+      const baseTop = own.top + px(style.borderTopWidth) + px(part.top) + px(part.marginTop);
+      const originParts = (part.transformOrigin || '').split(/\s+/);
+      const ox = originParts[0] ? px(originParts[0]) : width / 2;
+      const oy = originParts[1] ? px(originParts[1]) : height / 2;
+      let m = new DOMMatrix();
+      if (part.translate && part.translate !== 'none') {
+        const shift = part.translate.split(/\s+/);
+        const amount = (text, side) => (text ? (text.endsWith('%') ? (parseFloat(text) / 100) * side : px(text)) : 0);
+        m = m.translate(amount(shift[0], width), amount(shift[1], height));
+      }
+      const hasScale = part.scale && part.scale !== 'none';
+      const hasTransform = part.transform && part.transform !== 'none';
+      if (hasScale || hasTransform) {
+        m = m.translate(ox, oy);
+        if (hasScale) {
+          const sc = part.scale.split(/\s+/).map((v) => parseFloat(v));
+          const sx = Number.isFinite(sc[0]) ? sc[0] : 1;
+          const sy = Number.isFinite(sc[1]) ? sc[1] : sx;
+          m = m.scale(sx, sy);
+        }
+        if (hasTransform) {
+          m = m.multiply(new DOMMatrixReadOnly(part.transform));
+        }
+        m = m.translate(-ox, -oy);
+      }
+      const pts = [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => {
+        const p = m.transformPoint(new DOMPoint(x, y));
+        return [baseLeft + p.x, baseTop + p.y];
+      });
+      const pLeft = Math.min(...pts.map((p) => p[0]));
+      const pTop = Math.min(...pts.map((p) => p[1]));
+      const pRight = Math.max(...pts.map((p) => p[0]));
+      const pBottom = Math.max(...pts.map((p) => p[1]));
+      if (pRight <= pLeft || pBottom <= pTop) continue;
+      out.push({ left: pLeft, top: pTop, right: pRight, bottom: pBottom, r: roundedOf(part, { width: pRight - pLeft, height: pBottom - pTop }) });
     }
     return out;
   }
-  const hits = (el, area, x, y) =>
-    x >= 0 && y >= 0 && x < innerWidth && y < innerHeight &&
-    area.some((box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) &&
-    owns(el, DOC.at(x, y));
-  // Does every pixel of this square activate the control? Center and corners first, then all of it.
+  const MAX_CONTROLS = 250;
+  const MAX_HIT_TESTS = 50000;
+  let hitTests = 0;
+  const hits = (el, area, x, y) => {
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+    if (!area.some((box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)) return false;
+    hitTests += 1;
+    return owns(el, DOC.at(x, y));
+  };
+  const unionBox = (boxes, fallback) =>
+    boxes.length
+      ? boxes.reduce((all, box) => ({ left: Math.min(all.left, box.left), top: Math.min(all.top, box.top), right: Math.max(all.right, box.right), bottom: Math.max(all.bottom, box.bottom) }))
+      : fallback;
+  // Does this square activate the control? Center, cardinal edges, corners, coarse 4px grid, and 1px centerlines.
+  // Points strictly outside a zone's border-radius curve are treated as rounded-corner cutouts rather than coverage.
   function solidSquare(el, area, left, top, size) {
     const near = 0.25;
     const far = size - 0.25;
     // The whole square has to fit the geometry, to its exact corners, before any sampling.
     const fits = (x, y) => area.some((box) => x >= box.left - 0.01 && x <= box.right + 0.01 && y >= box.top - 0.01 && y <= box.bottom + 0.01);
     if (!fits(left, top) || !fits(left + size, top) || !fits(left, top + size) || !fits(left + size, top + size)) return false;
-    if (!hits(el, area, left + size / 2, top + size / 2)) return false;
-    if (!hits(el, area, left + near, top + near) || !hits(el, area, left + far, top + near) || !hits(el, area, left + near, top + far) || !hits(el, area, left + far, top + far)) return false;
-    const steps = [near, far];
-    for (let step = 1; step < size; step += 1) steps.push(step);
-    for (const x of steps) for (const y of steps) if (!hits(el, area, left + x, top + y)) return false;
+    const required = (x, y) => area.some((box) => inRoundedBox(box, x, y, 0.75));
+    const check = (x, y) => !required(x, y) || hits(el, area, x, y);
+    const midX = left + size / 2;
+    const midY = top + size / 2;
+    if (!hits(el, area, midX, midY)) return false;
+    if (!check(midX, top + 0.5) || !check(midX, top + size - 0.5) || !check(left + 0.5, midY) || !check(left + size - 0.5, midY)) return false;
+    if (!check(left + near, top + near) || !check(left + far, top + near) || !check(left + near, top + far) || !check(left + far, top + far)) return false;
+    const stride = 4;
+    const grid = [near, far];
+    for (let step = stride; step < size; step += stride) grid.push(step);
+    for (const x of grid) for (const y of grid) if (!check(left + x, top + y)) return false;
+    for (let step = 1; step < size; step += 1) {
+      if (!check(left + step, midY) || !check(midX, top + step)) return false;
+    }
     return true;
   }
-  // The box of the control together with the labels that activate it.
-  function region(el) {
-    const boxes = zones(el);
-    return boxes.reduce((all, box) => ({ left: Math.min(all.left, box.left), top: Math.min(all.top, box.top), right: Math.max(all.right, box.right), bottom: Math.max(all.bottom, box.bottom) }), boxes[0] || rectOf(el));
-  }
-  // Looks for a square of this size that activates the control at every pixel: around its center
-  // first, then across its region and the room around it, where a pseudo element may extend it.
-  function reaches(el, size) {
-    const own = base(el);
-    const box = region(el);
-    const area = zones(el);
+  // Looks for a square of this size that activates the control: around its center
+  // first, then across its region, where a label or pseudo element may extend it.
+  function reaches(el, size, own = base(el), area = zones(el), box = unionBox(area, own)) {
+    if (box.right - box.left < size - 0.02 || box.bottom - box.top < size - 0.02) return null;
     const centered = { left: own.left + own.width / 2 - size / 2, top: own.top + own.height / 2 - size / 2 };
     if (solidSquare(el, area, centered.left, centered.top, size)) return centered;
-    const minX = box.left - size;
-    const maxX = box.right;
-    const minY = box.top - size;
-    const maxY = box.bottom;
+    const minX = box.left;
+    const maxX = box.right - size;
+    const minY = box.top;
+    const maxY = box.bottom - size;
     const stepX = Math.max(4, (maxX - minX) / 16);
     const stepY = Math.max(4, (maxY - minY) / 16);
-    const xs = [box.left, box.right - size];
-    const ys = [box.top, box.bottom - size];
-    for (let x = minX; x <= maxX; x += stepX) xs.push(x);
-    for (let y = minY; y <= maxY; y += stepY) ys.push(y);
-    for (const left of xs) for (const top of ys) if (solidSquare(el, area, left, top, size)) return { left, top };
+    const xs = maxX > minX + 0.01 ? [minX, maxX] : [minX];
+    const ys = maxY > minY + 0.01 ? [minY, maxY] : [minY];
+    for (let x = minX + stepX; x < maxX; x += stepX) xs.push(x);
+    for (let y = minY + stepY; y < maxY; y += stepY) ys.push(y);
+    for (const left of xs) {
+      for (const top of ys) {
+        if (Math.abs(left - centered.left) < 0.01 && Math.abs(top - centered.top) < 0.01) continue;
+        if (solidSquare(el, area, left, top, size)) return { left, top };
+      }
+    }
     return null;
   }
   // Can the control be hit anywhere at all, where it is now?
-  function centerHit(el) {
-    const box = region(el);
-    const area = zones(el);
+  function centerHit(el, area = zones(el), box = unionBox(area, rectOf(el))) {
     for (const fx of [0.5, 0.25, 0.75, 0.1, 0.9]) {
       for (const fy of [0.5, 0.25, 0.75]) {
         if (hits(el, area, box.left + (box.right - box.left) * fx, box.top + (box.bottom - box.top) * fy)) return true;
@@ -475,13 +602,14 @@ function collect({ mobile }) {
     const own = rectOf(el);
     return Math.abs(own.width - want.width) <= 0.5 && Math.abs(own.height - want.height) <= 0.5;
   }
-  const grown = (item) => {
-    const own = base(item.el);
-    return { left: own.left - item.grow.left, top: own.top - item.grow.top, right: own.right + item.grow.right, bottom: own.bottom + item.grow.bottom };
-  };
+  const grown = (item, own = base(item.el)) => ({
+    left: own.left - item.grow.left,
+    top: own.top - item.grow.top,
+    right: own.right + item.grow.right,
+    bottom: own.bottom + item.grow.bottom,
+  });
   // The box of the points that really activate a small control, which clipping can shrink or shift.
-  function hitBox(el, box) {
-    const area = zones(el);
+  function hitBox(el, box, area = zones(el)) {
     const step = Math.max(1, Math.ceil(Math.max(box.right - box.left, box.bottom - box.top) / 64));
     let left = Infinity;
     let top = Infinity;
@@ -502,19 +630,17 @@ function collect({ mobile }) {
     return { left: snap(left, box.left), top: snap(top, box.top), right: snap(right, box.right), bottom: snap(bottom, box.bottom) };
   }
   // The separate boxes that activate a neighbor, so the empty space between a control and its label is not counted.
-  const parts = (item) => {
-    const own = base(item.el);
-    const list = [...zones(item.el)];
+  const parts = (item, area = zones(item.el), own = base(item.el)) => {
+    const list = [...area];
     if (item.found) list.push({ left: own.left + item.found.left, top: own.top + item.found.top, right: own.left + item.found.left + item.found.size, bottom: own.top + item.found.top + item.found.size });
     return list;
   };
   // Does the 24px circle around this center reach that control? yes, no, or unsure when the
   // geometry says it is close but no hit could confirm it, as with a clipped or covered neighbor.
-  function touches(other, cx, cy) {
+  function touches(other, cx, cy, area = zones(other.el), own = base(other.el)) {
     const el = other.el;
-    const area = zones(el);
     let close = false;
-    for (const part of parts(other)) {
+    for (const part of parts(other, area, own)) {
       const nx = Math.min(Math.max(cx, part.left), part.right);
       const ny = Math.min(Math.max(cy, part.top), part.bottom);
       if (Math.hypot(nx - cx, ny - cy) >= 12) continue;
@@ -525,8 +651,8 @@ function collect({ mobile }) {
       if (Math.hypot(px1 - cx, py1 - cy) < 12 && hits(el, area, px1, py1)) return 'yes';
     }
     if (!close) return 'no';
-    for (let dx = -11.5; dx <= 11.5; dx += 1) {
-      for (let dy = -11.5; dy <= 11.5; dy += 1) {
+    for (let dx = -11; dx <= 11; dx += 2) {
+      for (let dy = -11; dy <= 11; dy += 2) {
         if (dx * dx + dy * dy < 144 && hits(el, area, cx + dx, cy + dy)) return 'yes';
       }
     }
@@ -535,27 +661,40 @@ function collect({ mobile }) {
   const measured = [];
   let unreachable = 0;
   let natives = 0;
-  for (const el of controls) {
+  let capped = Math.max(0, controls.length - MAX_CONTROLS);
+  const inspected = controls.slice(0, MAX_CONTROLS);
+  for (let i = 0; i < inspected.length; i += 1) {
+    if (hitTests >= MAX_HIT_TESTS) {
+      capped += inspected.length - i;
+      break;
+    }
+    const el = inspected[i];
     instant(face(el), 'center');
-    if (!centerHit(el)) {
+    const area = zones(el);
+    const box = unionBox(area, rectOf(el));
+    if (!centerHit(el, area, box)) {
       unreachable += 1;
       continue;
     }
     const own = base(el);
-    // Everything that activates it: its box, its labels and positioned pseudo elements.
-    const box = zones(el).reduce((all, zone) => ({ left: Math.min(all.left, zone.left), top: Math.min(all.top, zone.top), right: Math.max(all.right, zone.right), bottom: Math.max(all.bottom, zone.bottom) }));
-    const square24 = reaches(el, 24);
-    const square44 = square24 ? reaches(el, 44) : null;
+    const square24 = reaches(el, 24, own, area, box);
+    const square44 = square24 ? reaches(el, 44, own, area, box) : null;
     const roomy = (size) => box.right - box.left >= size && box.bottom - box.top >= size;
     const best = square44 ? { ...square44, size: 44 } : square24 ? { ...square24, size: 24 } : null;
     // How far the target reaches past the control's own box: its labels and the square that was found.
     // For a target below 24px, the extent is what a hit test finds, so a clipped part does not count.
-    const real = square24 ? box : hitBox(el, box) || box;
+    const real = square24 ? box : hitBox(el, box, area) || box;
     const grow = {
       left: own.left - Math.min(real.left, best ? best.left : Infinity),
       top: own.top - Math.min(real.top, best ? best.top : Infinity),
       right: Math.max(real.right, best ? best.left + best.size : -Infinity) - own.right,
       bottom: Math.max(real.bottom, best ? best.top + best.size : -Infinity) - own.bottom,
+    };
+    const span = {
+      left: own.left - Math.min(own.left, box.left, real.left, best ? best.left : Infinity),
+      top: own.top - Math.min(own.top, box.top, real.top, best ? best.top : Infinity),
+      right: Math.max(own.right, box.right, real.right, best ? best.left + best.size : -Infinity) - own.right,
+      bottom: Math.max(own.bottom, box.bottom, real.bottom, best ? best.top + best.size : -Infinity) - own.bottom,
     };
     measured.push({
       el,
@@ -566,9 +705,11 @@ function collect({ mobile }) {
       sentence: inSentence(el),
       native: untouched(el),
       grow,
+      span,
       found: best ? { left: best.left - own.left, top: best.top - own.top, size: best.size } : null,
     });
   }
+  let spacingCapped = 0;
   for (const item of measured) {
     if (item.sentence) continue; // exempt from both sizes, still a neighbor for the others
     if (item.state === 'unsure') {
@@ -581,6 +722,10 @@ function collect({ mobile }) {
       }
       continue;
     }
+    if (hitTests >= MAX_HIT_TESTS) {
+      spacingCapped += 1;
+      continue;
+    }
     // WCAG 2.2: a smaller target passes when a 24px circle on it overlaps no other target
     // and no 24px circle on another undersized target. Compared in one scroll state.
     instant(face(item.el), 'center');
@@ -590,9 +735,23 @@ function collect({ mobile }) {
     let neighbor = null;
     let doubt = null;
     for (const other of measured) {
-      if (other === item || !centerHit(other.el)) continue; // nested controls with their own actions are compared too
-      const box = grown(other);
-      const reach = touches(other, x, y);
+      if (other === item) continue;
+      // Bounding-box pre-filter before hit-testing neighbors.
+      const ownOther = base(other.el);
+      const margin = other.state === 'small' ? 24 : 12;
+      if (
+        ownOther.right + other.span.right < x - margin ||
+        ownOther.left - other.span.left > x + margin ||
+        ownOther.bottom + other.span.bottom < y - margin ||
+        ownOther.top - other.span.top > y + margin
+      ) {
+        continue;
+      }
+      const otherArea = zones(other.el);
+      const otherBox = unionBox(otherArea, ownOther);
+      if (!centerHit(other.el, otherArea, otherBox)) continue; // nested controls with their own actions are compared too
+      const box = grown(other, ownOther);
+      const reach = touches(other, x, y, otherArea, ownOther);
       if (reach === 'unsure') doubt = other.el;
       const near = reach === 'yes';
       const both = other.state === 'small' && Math.hypot((box.left + box.right) / 2 - x, (box.top + box.bottom) / 2 - y) < 24;
@@ -618,35 +777,13 @@ function collect({ mobile }) {
   if (boxless) notes.push(`${boxless} control${boxless > 1 ? 's' : ''} with display: contents and only text ${boxless > 1 ? 'have' : 'has'} no box and ${boxless > 1 ? 'were' : 'was'} not measured`);
   notes.push('the form check reads the structure the browser uses for Enter and never presses a key, so key handlers written by the page are not exercised');
   if (unreachable) notes.push(`${unreachable} control${unreachable > 1 ? 's were' : ' was'} covered or out of reach and not measured`);
+  if (capped) notes.push(`${capped} additional control${capped > 1 ? 's were' : ' was'} not measured after reaching the hit-test cap`);
+  if (spacingCapped) notes.push(`spacing was not checked for ${spacingCapped} small control${spacingCapped > 1 ? 's' : ''} after reaching the hit-test cap`);
   if (natives) notes.push(`${natives} small native input${natives > 1 ? 's' : ''} (checkbox, radio, range, color or file) at the size the browser gives ${natives > 1 ? 'them were' : 'it was'} treated as exempt from the 24x24 minimum. Other browser controls are not recognized, so judge that exception yourself`);
   const exempt = measured.filter((item) => item.sentence).length;
   if (exempt) notes.push(`${exempt} link${exempt > 1 ? 's' : ''} inside running text ${exempt > 1 ? 'were' : 'was'} treated as exempt from both target sizes, check by eye that ${exempt > 1 ? 'they are' : 'it is'}`);
 
   // Inner corners that do not follow the outer one.
-  const CORNERS = [
-    ['top left', 'borderTopLeftRadius', 'Left', 'Top'],
-    ['top right', 'borderTopRightRadius', 'Right', 'Top'],
-    ['bottom right', 'borderBottomRightRadius', 'Right', 'Bottom'],
-    ['bottom left', 'borderBottomLeftRadius', 'Left', 'Bottom'],
-  ];
-  function radii(style, box) {
-    const out = CORNERS.map(([, prop]) => {
-      const parts = style[prop].split(' ');
-      const read = (part, side) => (/^-?[\d.]+%$/.test(part) ? (parseFloat(part) / 100) * side : /^-?[\d.]+px$/.test(part) ? parseFloat(part) : NaN);
-      return [read(parts[0], box.width), read(parts[1] || parts[0], box.height)];
-    });
-    // Radii that do not fit are scaled down together, as the browser does.
-    const sums = [
-      [out[0][0] + out[1][0], box.width],
-      [out[3][0] + out[2][0], box.width],
-      [out[0][1] + out[3][1], box.height],
-      [out[1][1] + out[2][1], box.height],
-    ];
-    const factor = Math.min(1, ...sums.map(([total, side]) => (total > 0 ? side / total : 1)));
-    const full = sums.some(([total, side]) => total >= side - 0.5);
-    const known = out.every(([h, v]) => Number.isFinite(h) && Number.isFinite(v)); // false for calc() and the like
-    return { corners: out.map(([h, v]) => [h * factor, v * factor]), full, known };
-  }
   let nested = 0;
   let scaled = 0;
   // Any transform, on the box or above it, puts screen distances and local radii in different spaces.
@@ -919,14 +1056,69 @@ function collect({ mobile }) {
   if (!transitions) skipped.push({ check: 'transition', reason: 'nothing visible declares a transition' });
 
   // Hover styles that also fire on touch screens.
+  // Ignores :not(:hover), attribute selectors containing :hover, and escaped colons.
+  function hasHoverSelector(selector) {
+    if (!selector || !/hover/i.test(selector)) return false;
+    let quote = '';
+    let bracket = 0;
+    let parenDepth = 0;
+    const notDepths = [];
+    for (let i = 0; i < selector.length; i += 1) {
+      const ch = selector[i];
+      if (ch === '\\') {
+        i += 1;
+        continue;
+      }
+      if (quote) {
+        if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
+      if (ch === '[') {
+        bracket += 1;
+        continue;
+      }
+      if (ch === ']') {
+        if (bracket > 0) bracket -= 1;
+        continue;
+      }
+      if (bracket > 0) continue;
+      if (ch === '(') {
+        parenDepth += 1;
+        continue;
+      }
+      if (ch === ')') {
+        if (notDepths.length && notDepths[notDepths.length - 1] === parenDepth) notDepths.pop();
+        if (parenDepth > 0) parenDepth -= 1;
+        continue;
+      }
+      if (ch === ':' && selector[i - 1] !== ':') {
+        const rest = selector.slice(i + 1);
+        if (/^not\s*\(/i.test(rest)) {
+          const open = rest.indexOf('(');
+          parenDepth += 1;
+          notDepths.push(parenDepth);
+          i += open + 1;
+          continue;
+        }
+        if (notDepths.length === 0 && /^hover(?![\w-])/i.test(rest)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
   if (!rules.length) {
     skipped.push({ check: 'hover', reason: unread ? 'no stylesheet could be read' : 'no style rules' });
   } else {
     if (unread) notes.push(`${unread} stylesheet${unread > 1 ? 's' : ''} could not be read, so the hover check is partial`);
-    const loose = rules.filter(({ rule, guarded }) => !guarded && /:hover/.test(rule.selectorText || ''));
+    const loose = rules.filter(({ rule, guarded }) => !guarded && hasHoverSelector(rule.selectorText || ''));
     if (loose.length) {
       const sample = loose.slice(0, 3).map(({ rule }) => rule.selectorText).join(', ');
-      add('hover', 'warn', null, `${loose.length} hover rule${loose.length > 1 ? 's' : ''} outside @media (hover: hover) and (pointer: fine), like ${sample}`);
+      add('hover', 'warn', null, `${loose.length} hover rule${loose.length > 1 ? 's' : ''} outside @media (hover: hover), like ${sample}`);
     }
   }
 
@@ -1100,19 +1292,24 @@ function track(page) {
   return seen;
 }
 
-async function load(page, url) {
+async function load(page, url, timeout = 30000) {
   const seen = track(page);
-  const first = await page.goto(url, { waitUntil: 'load', timeout: 30000 });
-  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  const first = await page.goto(url, { waitUntil: 'load', timeout });
+  await page.waitForLoadState('networkidle', { timeout: Math.min(5000, timeout) }).catch(() => {});
   await page.waitForTimeout(1000);
-  await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
+  await page.waitForLoadState('load', { timeout: Math.min(15000, timeout) }).catch(() => {});
   return seen.check(first);
 }
 
 async function main() {
-  const { flags, rest, unknown } = parseArgs(process.argv.slice(2));
+  const { flags, rest, unknown, timeout, error } = parseArgs(process.argv.slice(2));
   if (unknown.length) {
     console.error(`Unknown option: ${unknown[0].startsWith('-') ? unknown[0] : `--${unknown[0]}`}\n`);
+    console.error(USAGE);
+    return 2;
+  }
+  if (error) {
+    console.error(`${error}\n`);
     console.error(USAGE);
     return 2;
   }
@@ -1159,7 +1356,7 @@ async function main() {
     const page = await context.newPage();
     const shiftKey = `__lastMile${Math.random().toString(36).slice(2)}`;
     await page.addInitScript(watchShift, shiftKey);
-    const response = await load(page, url);
+    const response = await load(page, url, timeout);
     finalUrl = page.url();
     // Read before anything scrolls, so the audit's own scrolling cannot add to it.
     const shifts = await page.evaluate((key) => (typeof window[key] === 'function' ? window[key]() : null), shiftKey);
@@ -1198,9 +1395,13 @@ async function main() {
       skipped.push({ check: 'link-preview', reason: 'the HTML as sent could not be read or decoded' });
     } else {
       const blank = await context.newPage();
-      const preview = judgePreview(await blank.evaluate(headTags, html), /^https?:/i.test(finalUrl));
-      if (preview.skipped) skipped.push({ check: 'link-preview', reason: preview.skipped });
-      findings.push(...preview.findings);
+      try {
+        const preview = judgePreview(await blank.evaluate(headTags, html), /^https?:/i.test(finalUrl));
+        if (preview.skipped) skipped.push({ check: 'link-preview', reason: preview.skipped });
+        findings.push(...preview.findings);
+      } finally {
+        await blank.close().catch(() => {});
+      }
     }
     await context.close();
 
@@ -1209,7 +1410,7 @@ async function main() {
     const still = await calm.newPage();
     const motionKey = `__lastMile${Math.random().toString(36).slice(2)}`;
     await still.addInitScript(watchMotion, motionKey);
-    await load(still, url);
+    await load(still, url, timeout);
     // A later load can end on another page. Its measurements then belong to that page, not this report.
     const same = (other) => other === finalUrl; // the fragment too, since it can be a route
     const elsewhere = (check, other) => {
@@ -1241,11 +1442,12 @@ async function main() {
     // If the page cannot be read during it, only this check is lost.
     const slow = await browser.newContext(options);
     const held = [];
+    let waiting = null;
     try {
-    const waiting = await slow.newPage();
+    waiting = await slow.newPage();
     await waiting.route('**/*', (route) => (route.request().resourceType() === 'image' ? held.push(route) : route.continue()));
     const visits = track(waiting);
-    const opened = await waiting.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const opened = await waiting.goto(url, { waitUntil: 'domcontentloaded', timeout });
     await waiting.waitForTimeout(500);
     visits.check(opened);
     const imageKey = `__lastMile${Math.random().toString(36).slice(2)}`;
@@ -1253,9 +1455,10 @@ async function main() {
     const documents = visits.count;
     const early = waiting.url();
     await waiting.unroute('**/*');
-    await Promise.all(held.map((route) => route.continue().catch(() => {})));
-    await waiting.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
-    await waiting.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+    const pending = held.splice(0);
+    await Promise.all(pending.map((route) => route.continue().catch(() => {})));
+    await waiting.waitForLoadState('load', { timeout: Math.min(15000, timeout) }).catch(() => {});
+    await waiting.waitForLoadState('networkidle', { timeout: Math.min(5000, timeout) }).catch(() => {});
     await waiting.waitForTimeout(500);
     const later = await waiting.evaluate(imageBoxes, { stage: 'after', key: imageKey });
     visits.check(opened);
@@ -1298,14 +1501,15 @@ async function main() {
       if (error instanceof Unreachable) throw error; // an error page is still an error
       skipped.push({ check: 'image-size', reason: 'the page could not be read while its images were being measured' });
     } finally {
-      await Promise.all(held.map((route) => route.continue().catch(() => {})));
+      if (waiting) await waiting.unroute('**/*').catch(() => {});
+      await Promise.all(held.splice(0).map((route) => route.continue().catch(() => {})));
       await slow.close().catch(() => {});
     }
   } catch (error) {
     console.error(error instanceof Unreachable ? error.message : `The page could not be measured: ${error.message.split('\n')[0]}`);
     return 2;
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 
   // Inside the checks a finding is strong or weak. In the report it is a FAIL only when the check is
