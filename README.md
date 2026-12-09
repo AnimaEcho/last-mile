@@ -53,11 +53,11 @@ mkdir -p ~/.agents/skills && cp -R last-mile/skills/last-mile ~/.agents/skills/
 
 ### Google Antigravity
 
-The same folder, in its own place:
+The same folder, in `~/.gemini/skills` (Antigravity also reads `~/.agents/skills`):
 
 ```bash
 git clone https://github.com/AnimaEcho/last-mile
-mkdir -p ~/.gemini/config/skills && cp -R last-mile/skills/last-mile ~/.gemini/config/skills/
+mkdir -p ~/.gemini/skills && cp -R last-mile/skills/last-mile ~/.gemini/skills/
 ```
 
 ### Playwright, for the audit script
@@ -111,7 +111,7 @@ A **flag** is a measurement that points at a likely problem and needs a look. Th
 | `nested-radius` | Each inner corner against `outer - border - gap` |
 | `anchor-offset` | Scrolls to each link into the page and measures which sticky layer covers the target |
 | `transition` | Declared transitions, on elements and their `::before` and `::after`, on `all` or on a layout property: sizes, insets, margin, padding, flex, grid tracks, gaps, font size, line height, spacing, border width |
-| `hover` | Hover rules outside `@media (hover: hover) and (pointer: fine)` |
+| `hover` | Hover rules outside `@media (hover: hover)` |
 | `reduced-motion` | Animation activity detected on a fresh load with reduced motion on, loading indicators aside |
 | `link-preview` | The Open Graph tags in the head of the HTML as sent, before any script runs: the four the protocol requires, and `og:description`, which this skill asks for |
 
@@ -146,4 +146,7 @@ npm test
 
 ## License
 
-Creative Commons Attribution 4.0 International, in [LICENSE](LICENSE). You may use, change and redistribute this work, commercially too. If you share it or an adaptation of it, credit Carlos Lastres, link to this repository and to the license, and say what you changed.
+Dual-licensed:
+
+- **Executable code** (`skills/last-mile/scripts/`, `test/`, `tools/`): MIT License, in [LICENSE-MIT](LICENSE-MIT).
+- **Editorial prose, skill instructions, references, and examples** (`README.md`, `skills/last-mile/SKILL.md`, `skills/last-mile/references/`, `examples/`): Creative Commons Attribution 4.0 International, in [LICENSE](LICENSE). You may use, change and redistribute this work, commercially too. If you share it or an adaptation of it, credit Carlos Lastres, link to this repository and to the license, and say what you changed.

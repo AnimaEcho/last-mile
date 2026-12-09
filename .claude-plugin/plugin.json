@@ -3,6 +3,6 @@
   "description": "Takes a screen that already looks designed and makes it behave like a shipped product",
   "author": { "name": "Carlos Lastres", "url": "https://github.com/AnimaEcho" },
   "homepage": "https://github.com/AnimaEcho/last-mile",
-  "license": "CC-BY-4.0",
+  "license": "MIT AND CC-BY-4.0",
   "version": "1.0.0"
 }
