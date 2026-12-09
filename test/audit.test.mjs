@@ -283,7 +283,7 @@ test('reduced motion: only the loading indicator itself is excused', () => {
   assert.doesNotMatch(message, /#spinner/);
 });
 
-test('hover: the guard needs hover and a fine pointer, and imports are followed', async () => {
+test('hover: @media (hover: hover) guards rules, imports are followed, and :not(:hover) or attribute selectors are ignored', async () => {
   const files = { '/': 'hover.html', '/hover-import.css': 'hover-import.css', '/hover-linked.css': 'hover-linked.css' };
   const run = await served(async (request, response) => {
     const file = files[request.url];
@@ -292,11 +292,42 @@ test('hover: the guard needs hover and a fine pointer, and imports are followed'
     response.end(await readFile(path.join(fixtures, file)));
   }, '--json');
   const result = parse(run);
-  assert.match(of(result, 'hover')[0].message, /^3 hover rules outside .* like \.d:hover, \.b:hover, \.g:hover$/, 'nested queries and a guarded link element count as guards, and a rule for touch only is seen');
+  assert.match(of(result, 'hover')[0].message, /^2 hover rules outside .* like \.d:hover, \.g:hover$/, '@media (hover: hover), nested queries and a guarded link element count as guards, while a rule for touch only is still seen');
   assert.ok(!result.notes.some((note) => /could not be read/.test(note)));
+
+  const tailwindV4 = parse(await served(page('<!doctype html><html lang="en"><head><title>TW</title><style>@layer utilities { @media (hover: hover) { .hover\\:bg:hover { color: red; } } } .btn:not(:hover) { opacity: 0.9; } [data-state=":hover"] { color: blue; }</style></head><body><button class="btn hover:bg" data-state=":hover">Go</button></body></html>'), '--json'));
+  assert.deepEqual(of(tailwindV4, 'hover'), [], 'Tailwind v4 @media (hover: hover), :not(:hover), and attribute selectors containing :hover are not flagged');
 
   const adopted = parse(await served(page('<!doctype html><html lang="en"><head><title>A</title><style>p { margin: 0; }</style></head><body><p class="row">Row</p><script>const sheet = new CSSStyleSheet(); sheet.replaceSync(".row:hover { color: red; }"); document.adoptedStyleSheets = [sheet];</script></body></html>'), '--json'));
   assert.match(of(adopted, 'hover')[0].message, /\.row:hover/, 'a constructed stylesheet is read too');
+});
+
+test('circular 24x24 and 44x44 controls with border-radius: 50% are not falsely flagged', async () => {
+  const html = `<!doctype html><html lang="en"><head><title>Circles</title><style>
+    body { margin: 40px; }
+    section { margin-bottom: 48px; }
+    button { display: block; padding: 0; border: 0; border-radius: 50%; background: #333; color: #fff; }
+    #c24 { width: 24px; height: 24px; }
+    #c44 { width: 44px; height: 44px; }
+    .tight { display: flex; gap: 2px; }
+    .tight button { width: 20px; height: 20px; }
+    .clip { display: inline-block; width: 12px; height: 24px; overflow: hidden; }
+    #c24-clipped { width: 24px; height: 24px; }
+  </style></head><body>
+    <section><button id="c24" aria-label="24 circle"></button></section>
+    <section><button id="c44" aria-label="44 circle"></button></section>
+    <section class="tight"><button id="c20" aria-label="20 circle"></button><button id="c20b" aria-label="20 circle b"></button></section>
+    <section><span class="clip"><button id="c24-clipped" aria-label="Clipped circle"></button></span></section>
+  </body></html>`;
+  const desktop = parse(await served(page(html), '--json'));
+  assert.deepEqual(at(desktop, '#c24'), [], 'a 24x24 circular button meets the 24x24 minimum');
+  assert.deepEqual(at(desktop, '#c44'), [], 'a 44x44 circular button meets the 24x24 minimum');
+  assert.equal(firm(at(desktop, '#c20')[0]), true, 'a 20x20 circular button next to another is still flagged');
+  assert.match(at(desktop, '#c24-clipped')[0].message, /no clear 24x24 area/, 'a clipped 24x24 circular button is still caught');
+
+  const mobile = parse(await served(page(html), '--mobile', '--json'));
+  assert.deepEqual(at(mobile, '#c44'), [], 'a 44x44 circular button meets the 44x44 touch goal');
+  assert.match(at(mobile, '#c24')[0].message, /^24x24, below the 44x44 touch goal/, 'a 24x24 circular button still flags the 44x44 touch goal on --mobile');
 });
 
 test('link previews are read from the HTML as sent, and only ever flag', async () => {
@@ -582,4 +613,25 @@ test('bad input exits with 2 and says why', () => {
   const flag = audit(path.join(root, 'examples/after.html'), '--nope');
   assert.equal(flag.code, 2);
   assert.match(flag.err, /Unknown option: --nope/);
+});
+
+test('-- ends option parsing and --timeout validates its value', () => {
+  const sep = parse(audit('--json', '--', path.join(root, 'examples/after.html')));
+  assert.equal(sep.code, 0);
+  assert.deepEqual(sep.findings, []);
+
+  const dashTarget = audit('--', '-not-an-option.html');
+  assert.equal(dashTarget.code, 2);
+  assert.match(dashTarget.err, /Not a URL or a file: -not-an-option\.html/, 'an argument after -- starting with - is treated as a target, not an option');
+
+  const badTimeout = audit('--timeout', '0', path.join(root, 'examples/after.html'));
+  assert.equal(badTimeout.code, 2);
+  assert.match(badTimeout.err, /Invalid --timeout value/);
+
+  const missingTimeout = audit('--timeout');
+  assert.equal(missingTimeout.code, 2);
+  assert.match(missingTimeout.err, /Invalid --timeout value/);
+
+  const okTimeout = parse(audit('--json', '--timeout', '15000', path.join(root, 'examples/after.html')));
+  assert.equal(okTimeout.code, 0);
 });

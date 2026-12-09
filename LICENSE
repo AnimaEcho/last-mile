@@ -1,3 +1,11 @@
+This repository is dual-licensed:
+- Editorial prose, skill instructions, references, and examples are licensed
+  under Creative Commons Attribution 4.0 International (below).
+- Executable code (skills/last-mile/scripts/, test/, and tools/) is licensed
+  under the MIT License (see LICENSE-MIT).
+
+=======================================================================
+
 Attribution 4.0 International
 
 =======================================================================
@@ -393,4 +401,3 @@ the avoidance of doubt, this paragraph does not form part of the
 public licenses.
 
 Creative Commons may be contacted at creativecommons.org.
-
